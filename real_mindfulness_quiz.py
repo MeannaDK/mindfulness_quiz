@@ -23,6 +23,11 @@ LEAD_WEBHOOK_URL = os.environ.get("LEAD_WEBHOOK_URL", "")
 # Note: many hosts wipe local files on restart, so do not rely on this alone.
 LEADS_CSV = os.environ.get("LEADS_CSV", "")
 
+# The email box only appears (and is only required) once a place to save
+# emails is set up. Until then the quiz works like before, so no one is asked
+# for an email that would be thrown away.
+CAPTURE_ENABLED = bool(LEAD_WEBHOOK_URL or LEADS_CSV)
+
 # Where the buttons on the results page send people.
 SITE_URL = os.environ.get("SITE_URL", "https://www.meannadk.com").rstrip("/")
 PROGRAM_URL = os.environ.get(
@@ -241,6 +246,7 @@ quiz_template = """
     {% endfor %}
 
     <div class="card">
+      {% if capture %}
       <h2>Where should we send your results?</h2>
       <div class="field">
         <label for="first_name">First name</label>
@@ -250,11 +256,12 @@ quiz_template = """
         <label for="email">Email address</label>
         <input type="email" id="email" name="email" autocomplete="email" required value="{{ email }}">
       </div>
+      {% endif %}
       <div class="hp" aria-hidden="true">
         <label for="website">Leave this field empty</label>
         <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
       </div>
-      <p class="small">By submitting, you agree to receive your results and occasional emails from MeannaDK. Unsubscribe any time.</p>
+      {% if capture %}<p class="small">By submitting, you agree to receive your results and occasional emails from MeannaDK. Unsubscribe any time.</p>{% endif %}
       <button class="btn" type="submit">See my results</button>
     </div>
   </form>
@@ -325,6 +332,7 @@ def render(**kwargs):
         answers={},
         first_name="",
         email="",
+        capture=CAPTURE_ENABLED,
         program_url=PROGRAM_URL,
         booking_url=BOOKING_URL,
         rec_name="",
@@ -353,7 +361,7 @@ def home():
     if missing:
         nums = ", ".join(str(i) for i in missing)
         errors.append(f"Please answer question{'s' if len(missing) > 1 else ''} {nums}.")
-    if not EMAIL_RE.match(email):
+    if CAPTURE_ENABLED and not EMAIL_RE.match(email):
         errors.append("Please enter a valid email address so we know where to send your results.")
 
     if errors:
@@ -361,7 +369,8 @@ def home():
 
     score = sum(int(v) for v in answers.values())
     label, message, pdf_link, (rec_name, rec_url) = band_for(score)
-    save_lead(email, first_name, label, score)
+    if CAPTURE_ENABLED:
+        save_lead(email, first_name, label, score)
 
     return render(result=message, label=label, pdf_link=pdf_link,
                   rec_name=rec_name, rec_url=rec_url)
