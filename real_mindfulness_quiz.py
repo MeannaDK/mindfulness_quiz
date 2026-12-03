@@ -24,9 +24,12 @@ LEAD_WEBHOOK_URL = os.environ.get("LEAD_WEBHOOK_URL", "")
 LEADS_CSV = os.environ.get("LEADS_CSV", "")
 
 # Where the buttons on the results page send people.
-SITE_URL = os.environ.get("SITE_URL", "https://www.meannadk.com/")
-BOOKING_URL = os.environ.get("BOOKING_URL", SITE_URL)
-SHOP_URL = os.environ.get("SHOP_URL", SITE_URL)
+SITE_URL = os.environ.get("SITE_URL", "https://www.meannadk.com").rstrip("/")
+PROGRAM_URL = os.environ.get(
+    "PROGRAM_URL",
+    SITE_URL + "/challenge-page/6ce4628d-69fe-4024-a478-b5144e31083c",
+)
+BOOKING_URL = os.environ.get("BOOKING_URL", SITE_URL + "/booking-calendar/clarity-session")
 
 # ---------------------------------------------------------------------------
 # Quiz content
@@ -59,16 +62,20 @@ LETTERS = "ABCD"
 # Scores run from 10 (all first answers) to 40 (all last answers).
 # Bands split that range into three even groups.
 RESULTS = [
-    # (highest score in band, label, message, pdf link)
+    # (highest score in band, label, message, pdf link, recommended (name, link))
     (20, "STARTING LINE",
      "You are at the STARTING LINE. Small steps will make a big difference.",
-     "https://9c428778-7ec4-4d4f-b578-316e46ca64cb.usrfiles.com/ugd/9c4287_0cdeb9323eca4413a4068ba95ca53031.pdf"),
+     "https://9c428778-7ec4-4d4f-b578-316e46ca64cb.usrfiles.com/ugd/9c4287_0cdeb9323eca4413a4068ba95ca53031.pdf",
+     ("Start Here Journal", SITE_URL + "/product-page/start-here-journal")),
     (30, "BUILDING MOMENTUM",
      "You are BUILDING MOMENTUM. Consistency is key to lasting change.",
-     "https://9c428778-7ec4-4d4f-b578-316e46ca64cb.usrfiles.com/ugd/9c4287_0b5509e208034a57be546d14bdc43e93.pdf"),
+     "https://9c428778-7ec4-4d4f-b578-316e46ca64cb.usrfiles.com/ugd/9c4287_0b5509e208034a57be546d14bdc43e93.pdf",
+     ("Mindful Moments: 30 Days of Meditations and Journaling",
+      SITE_URL + "/product-page/mindful-moments-30-days-of-meditations-and-journaling-to-quiet-the-noise")),
     (40, "THRIVING IN PLACE",
      "You are THRIVING IN PLACE. Keep nurturing your journey to deeper peace.",
-     "https://9c428778-7ec4-4d4f-b578-316e46ca64cb.usrfiles.com/ugd/9c4287_656b6736b6474552ac3e2b079cae732a.pdf"),
+     "https://9c428778-7ec4-4d4f-b578-316e46ca64cb.usrfiles.com/ugd/9c4287_656b6736b6474552ac3e2b079cae732a.pdf",
+     ("a Clarity Session", BOOKING_URL)),
 ]
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -188,10 +195,18 @@ quiz_template = """
   </div>
 
   <div class="card">
+    <h2>Your next step</h2>
+    <p>Based on your result, here is where we suggest you start.</p>
+    <div class="actions">
+      <a class="btn" href="{{ rec_url }}" target="_top">Get {{ rec_name }}</a>
+    </div>
+  </div>
+
+  <div class="card">
     <p><strong>Want to take your mindfulness further? Check out our 'Mindfulness in 5' program and discover how just 5 minutes can help you achieve calm and balance.</strong></p>
     <div class="actions">
-      <a class="btn" href="{{ shop_url }}" target="_top">Explore Mindfulness in 5</a>
-      <a class="btn secondary" href="{{ booking_url }}" target="_top">Book a clarity session</a>
+      <a class="btn secondary" href="{{ program_url }}" target="_top">Explore Mindfulness in 5</a>
+      <a class="btn secondary" href="{{ booking_url }}" target="_top">Book a Clarity Session</a>
     </div>
   </div>
 
@@ -295,9 +310,9 @@ def save_lead(email, first_name, label, score):
 
 
 def band_for(score):
-    for top, label, message, pdf in RESULTS:
+    for top, label, message, pdf, rec in RESULTS:
         if score <= top:
-            return label, message, pdf
+            return label, message, pdf, rec
     return RESULTS[-1][1:]
 
 
@@ -310,8 +325,10 @@ def render(**kwargs):
         answers={},
         first_name="",
         email="",
-        shop_url=SHOP_URL,
+        program_url=PROGRAM_URL,
         booking_url=BOOKING_URL,
+        rec_name="",
+        rec_url=SITE_URL,
     )
     context.update(kwargs)
     return render_template_string(quiz_template, **context)
@@ -343,10 +360,11 @@ def home():
         return render(errors=errors, answers=answers, first_name=first_name, email=email)
 
     score = sum(int(v) for v in answers.values())
-    label, message, pdf_link = band_for(score)
+    label, message, pdf_link, (rec_name, rec_url) = band_for(score)
     save_lead(email, first_name, label, score)
 
-    return render(result=message, label=label, pdf_link=pdf_link)
+    return render(result=message, label=label, pdf_link=pdf_link,
+                  rec_name=rec_name, rec_url=rec_url)
 
 
 if __name__ == "__main__":
